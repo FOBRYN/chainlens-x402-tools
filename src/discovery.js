@@ -57,11 +57,12 @@ export function renderLlmsTxt({ webOrigin, apiBase, basePayTo, solanaPayTo, endp
 - [Free Calldata Decode API](${webOrigin}/api/free/decode): POST \`{"calldata":"0x...","lookup4byte":true}\`
 - [Free On-Chain Bytecode Inspector](${webOrigin}/api/free/bytecode): GET \`?chain=base&address=0x...\`
 
-## Non-Custodial Digital Storefront ($9 USDC, Instant On-Chain Delivery)
-- [ChainLens Store](${webOrigin}/store): Self-custody Base Mainnet USDC (${BASE_USDC_ADDRESS}) checkout verified via \`eth_getTransactionReceipt\` directly to \`${basePayTo}\`.
+## Non-Custodial Digital Storefront (Dual-Rail Base & Solana USDC, Instant Delivery)
+- [ChainLens Store](${webOrigin}/store): Self-custody Base Mainnet USDC (${BASE_USDC_ADDRESS} -> \`${basePayTo}\`) or Solana SPL USDC (\`EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v\` -> \`${solanaPayTo}\`) verified on-chain via \`eth_getTransactionReceipt\` / \`getTransaction\`.
 ${storeLines}
 
-## 1-Command MCP Server (Claude Desktop / Cursor / VS Code / Antigravity)
+## 1-Command MCP Server (Official MCP Registry: \`io.github.FOBRYN/chainlens-mcp\`)
+- Official Registry: https://registry.modelcontextprotocol.io/v0/servers?search=io.github.FOBRYN/chainlens-mcp
 - Remote Streamable HTTP MCP: \`${webOrigin}/mcp\` (zero install, 5 live tools)
 - Local Stdio Repo: https://github.com/FOBRYN/chainlens-mcp
 - Install: \`npx -y github:FOBRYN/chainlens-mcp\`

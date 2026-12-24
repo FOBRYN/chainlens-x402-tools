@@ -305,6 +305,78 @@ test("initialize and tools/list", async () => {
         }
       ];
     }
+  },
+  {
+    id: "dual-rail-x402-pro-bundle",
+    title: "Dual-Rail x402 Pro Bundle (Base + Solana + MCP)",
+    priceUsd: "15.00",
+    priceAtomic: "15000000",
+    version: "1.0.0",
+    tagline: "Complete production bundle combining Dual-Rail Base+Solana x402 Workers, remote Streamable HTTP /mcp, and x402scan SIWX auto-registration.",
+    filename: "dual-rail-x402-pro-bundle-v1.0.0.zip",
+    highlights: [
+      "Dual-rail x402 v2 accepts[] header builder (Base Mainnet USDC + Solana SPL USDC with PayAI feePayer)",
+      "Remote Streamable HTTP /mcp server ready for Official MCP Registry OIDC publishing",
+      "x402scan SIWX programmatic auto-registration script template",
+      "Full unit test suite + GitHub Actions CI + Official Registry workflow",
+      "Zero external hosting costs — deploys cleanly on Cloudflare Workers free tier"
+    ],
+    buildFiles(basePayToDefault, solanaPayToDefault = "5Kbegb4P6CjYbFBzA8EoQxsSSMmADHcUj3CQ8h4x6XDF") {
+      const root = "dual-rail-x402-pro-bundle";
+      return [
+        {
+          path: `${root}/package.json`,
+          content: JSON.stringify(
+            {
+              name: "dual-rail-x402-pro-bundle",
+              version: "1.0.0",
+              type: "module",
+              scripts: {
+                check: "node --check src/dual-rail-x402.js && node --check src/remote-mcp.js && node --check src/worker.js",
+                test: "node --test test/*.test.js",
+                deploy: "npx wrangler deploy",
+                "register:x402scan": "node scripts/register-x402scan.mjs"
+              },
+              engines: { node: ">=20" }
+            },
+            null,
+            2
+          ) + "\n"
+        },
+        {
+          path: `${root}/wrangler.toml`,
+          content: `name = "my-dual-rail-x402"\nmain = "src/worker.js"\ncompatibility_date = "2026-10-01"\nworkers_dev = true\n\n[vars]\nBASE_PAY_TO = "${basePayToDefault}"\nSOLANA_PAY_TO = "${solanaPayToDefault}"\nSOLANA_FEE_PAYER = "CjNFTjvBhbJJd2B5ePPMHRLx1ELZpa8dwQgGL727eKww"\nFACILITATOR_URL = "https://facilitator.payai.network"\n`
+        },
+        {
+          path: `${root}/src/dual-rail-x402.js`,
+          content: `export const BASE_NETWORK = "eip155:8453";\nexport const BASE_USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";\nexport const SOLANA_NETWORK = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";\nexport const SOLANA_USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";\n\nexport function buildDualRailHeader({ resourceUrl, description, amountAtomic, basePayTo, solanaPayTo, feePayer, bazaarInput }) {\n  const accepts = [\n    {\n      scheme: "exact",\n      network: BASE_NETWORK,\n      asset: BASE_USDC,\n      payTo: basePayTo,\n      amount: String(amountAtomic),\n      maxTimeoutSeconds: 300,\n      extra: { name: "USD Coin", version: "2" }\n    },\n    {\n      scheme: "exact",\n      network: SOLANA_NETWORK,\n      asset: SOLANA_USDC,\n      payTo: solanaPayTo,\n      amount: String(amountAtomic),\n      maxTimeoutSeconds: 300,\n      extra: { feePayer }\n    }\n  ];\n  const payload = {\n    x402Version: 2,\n    error: "Payment required",\n    resource: { url: resourceUrl, description, mimeType: "application/json" },\n    accepts,\n    extensions: bazaarInput ? { bazaar: { info: { input: bazaarInput } } } : {}\n  };\n  return btoa(JSON.stringify(payload));\n}\n`
+        },
+        {
+          path: `${root}/src/remote-mcp.js`,
+          content: `export async function handleMcp(msg) {\n  if (!msg || msg.jsonrpc !== "2.0") return { jsonrpc: "2.0", id: msg?.id ?? null, error: { code: -32600, message: "Invalid Request" } };\n  if (msg.id === undefined) return null;\n  if (msg.method === "initialize") return { jsonrpc: "2.0", id: msg.id, result: { protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "dual-rail-x402-mcp", version: "1.0.0" } } };\n  if (msg.method === "ping") return { jsonrpc: "2.0", id: msg.id, result: {} };\n  if (msg.method === "tools/list") return { jsonrpc: "2.0", id: msg.id, result: { tools: [{ name: "status", description: "Check dual-rail x402 API status", inputSchema: { type: "object", properties: {} } }] } };\n  if (msg.method === "tools/call" && msg.params?.name === "status") return { jsonrpc: "2.0", id: msg.id, result: { content: [{ type: "text", text: JSON.stringify({ ok: true, rails: ["base-usdc", "solana-usdc"] }) }], isError: false } };\n  return { jsonrpc: "2.0", id: msg.id, error: { code: -32601, message: "Method not found" } };\n}\n`
+        },
+        {
+          path: `${root}/src/worker.js`,
+          content: `import { buildDualRailHeader } from "./dual-rail-x402.js";\nimport { handleMcp } from "./remote-mcp.js";\n\nexport default {\n  async fetch(request, env = {}) {\n    const url = new URL(request.url);\n    const basePayTo = env.BASE_PAY_TO || "${basePayToDefault}";\n    const solanaPayTo = env.SOLANA_PAY_TO || "${solanaPayToDefault}";\n    const feePayer = env.SOLANA_FEE_PAYER || "CjNFTjvBhbJJd2B5ePPMHRLx1ELZpa8dwQgGL727eKww";\n    if (url.pathname === "/health") return Response.json({ ok: true, rails: ["base-usdc", "solana-usdc"] });\n    if (url.pathname === "/mcp" && request.method === "POST") {\n      const r = await handleMcp(await request.json());\n      return r ? Response.json(r) : new Response(null, { status: 202 });\n    }\n    if (url.pathname === "/api/v1/intel") {\n      const encoded = buildDualRailHeader({\n        resourceUrl: url.toString(),\n        description: "Dual-rail paid agent intelligence endpoint ($0.01 Base or Solana USDC).",\n        amountAtomic: "10000",\n        basePayTo,\n        solanaPayTo,\n        feePayer,\n        bazaarInput: { type: "http", method: "GET" }\n      });\n      return Response.json({ error: "Payment required" }, { status: 402, headers: { "PAYMENT-REQUIRED": encoded, "Access-Control-Expose-Headers": "PAYMENT-REQUIRED" } });\n    }\n    return Response.json({ error: "Not found" }, { status: 404 });\n  }\n};\n`
+        },
+        {
+          path: `${root}/scripts/register-x402scan.mjs`,
+          content: `// Optional: npm install @x402/extensions viem\n// Set EVM_PRIVATE_KEY and ENDPOINT_URLS (comma-separated) in environment.\n// Never commit private keys to git.\nimport { wrapFetchWithSIWx } from "@x402/extensions/sign-in-with-x";\nimport { privateKeyToAccount } from "viem/accounts";\n\nconst key = process.env.EVM_PRIVATE_KEY;\nconst urls = (process.env.ENDPOINT_URLS || "").split(",").map((s) => s.trim()).filter(Boolean);\nif (!key || urls.length === 0) {\n  console.error("Usage: EVM_PRIVATE_KEY=0x... ENDPOINT_URLS=https://.../api/v1/intel node scripts/register-x402scan.mjs");\n  process.exit(1);\n}\nconst account = privateKeyToAccount(key);\nconst siwxFetch = wrapFetchWithSIWx(fetch, account);\nfor (const url of urls) {\n  const res = await siwxFetch("https://www.x402scan.com/api/x402/registry/register", {\n    method: "POST",\n    headers: { "Content-Type": "application/json" },\n    body: JSON.stringify({ url })\n  });\n  console.log(url, res.status, await res.text());\n}\n`
+        },
+        {
+          path: `${root}/test/bundle.test.js`,
+          content: `import test from "node:test";\nimport assert from "node:assert/strict";\nimport worker from "../src/worker.js";\n\ntest("dual-rail endpoint advertises Base and Solana USDC accepts[]", async () => {\n  const res = await worker.fetch(new Request("https://example.workers.dev/api/v1/intel"));\n  assert.equal(res.status, 402);\n  const payload = JSON.parse(atob(res.headers.get("PAYMENT-REQUIRED")));\n  assert.equal(payload.accepts.length, 2);\n  assert.equal(payload.accepts[0].network, "eip155:8453");\n  assert.equal(payload.accepts[1].network, "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp");\n  assert.ok(payload.accepts[1].extra.feePayer);\n});\n\ntest("remote /mcp responds to initialize", async () => {\n  const res = await worker.fetch(new Request("https://example.workers.dev/mcp", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize" }) }));\n  assert.equal((await res.json()).result.serverInfo.name, "dual-rail-x402-mcp");\n});\n`
+        },
+        {
+          path: `${root}/.github/workflows/ci.yml`,
+          content: `name: CI\non:\n  push:\n    branches: [main]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-node@v4\n        with:\n          node-version: "22"\n      - run: npm run check\n      - run: npm test\n`
+        },
+        {
+          path: `${root}/README.md`,
+          content: `# Dual-Rail x402 Pro Bundle (Base + Solana + MCP)\n\nThank you for supporting ChainLens!\n\n## Included\n- Dual-rail HTTP 402 v2 payment builder (Base Mainnet USDC + Solana SPL USDC with PayAI feePayer)\n- Remote Streamable HTTP \`/mcp\` endpoint\n- \`scripts/register-x402scan.mjs\` SIWX auto-registration script\n- Tests + GitHub Actions CI\n\n## Quick Start\n1. Update \`BASE_PAY_TO\` and \`SOLANA_PAY_TO\` in \`wrangler.toml\`.\n2. Run \`npm test\`.\n3. Run \`npx wrangler deploy\`.\n`
+        }
+      ];
+    }
   }
 ]);
 

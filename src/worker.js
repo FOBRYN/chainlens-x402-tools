@@ -4,7 +4,7 @@ import { decodePaymentRequiredHeader, isAllowedX402Url } from "./x402.js";
 import { renderAppHtml } from "./ui.js";
 import { renderStoreHtml } from "./store-ui.js";
 import { STORE_CATALOG, getStoreItem } from "./kits.js";
-import { BASE_RPC_LIST, BASE_USDC_ADDRESS, verifyKitPurchase } from "./store.js";
+import { BASE_RPC_LIST, BASE_USDC_ADDRESS, SOLANA_NETWORK, SOLANA_USDC_MINT, verifyKitPurchase } from "./store.js";
 import { buildZip } from "./zip.js";
 import { renderAiPluginJson, renderLlmsTxt, renderRobotsTxt, renderSitemapXml } from "./discovery.js";
 import { handleRemoteMcp } from "./remote-mcp.js";
@@ -103,9 +103,10 @@ export default {
     if (url.pathname === "/api/store/catalog" && request.method === "GET") {
       return json({
         ok: true,
-        network: "eip155:8453",
-        asset: BASE_USDC_ADDRESS,
-        payTo: basePayTo,
+        paymentRails: [
+          { chain: "base", network: "eip155:8453", asset: BASE_USDC_ADDRESS, payTo: basePayTo },
+          { chain: "solana", network: SOLANA_NETWORK, asset: SOLANA_USDC_MINT, payTo: solanaPayTo }
+        ],
         items: STORE_CATALOG.map(({ id, title, priceUsd, priceAtomic, version, tagline, filename, highlights }) => ({
           id,
           title,
@@ -124,7 +125,7 @@ export default {
       const kitId = url.searchParams.get("kit") || "";
       const item = getStoreItem(kitId);
       if (!item) return json({ ok: false, error: `Unknown kit '${kitId}'.` }, 404);
-      const files = item.buildFiles(basePayTo);
+      const files = item.buildFiles(basePayTo, solanaPayTo);
       const encoder = new TextEncoder();
       const summary = files.map((f) => ({ path: f.path, bytes: encoder.encode(f.content).length }));
       const readme = files.find((f) => f.path.endsWith("README.md"));
@@ -150,20 +151,23 @@ export default {
       }
       const result = await verifyKitPurchase({
         kitId: String(body?.kit || ""),
-        txHash: String(body?.txHash || ""),
-        payTo: basePayTo
+        chain: String(body?.chain || "base"),
+        txHash: String(body?.txHash || body?.signature || ""),
+        payTo: basePayTo,
+        solanaPayTo
       });
       return json(result, result.ok ? 200 : result.status || 400);
     }
 
     if (url.pathname === "/api/store/download" && request.method === "GET") {
       const kitId = url.searchParams.get("kit") || "";
+      const chain = url.searchParams.get("chain") || "base";
       const txHash = url.searchParams.get("tx") || "";
-      const result = await verifyKitPurchase({ kitId, txHash, payTo: basePayTo });
+      const result = await verifyKitPurchase({ kitId, chain, txHash, payTo: basePayTo, solanaPayTo });
       if (!result.ok) return json(result, result.status || 400);
-      if (!result.paid) return json({ ok: false, error: "Payment not verified on Base Mainnet.", reason: result.reason }, 402);
+      if (!result.paid) return json({ ok: false, error: `Payment not verified on ${chain}.`, reason: result.reason }, 402);
       const item = getStoreItem(kitId);
-      const zipBytes = buildZip(item.buildFiles(basePayTo));
+      const zipBytes = buildZip(item.buildFiles(basePayTo, solanaPayTo));
       return new Response(zipBytes, {
         status: 200,
         headers: {
