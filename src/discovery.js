@@ -61,9 +61,9 @@ export function renderLlmsTxt({ webOrigin, apiBase, basePayTo, solanaPayTo, endp
 - [ChainLens Store](${webOrigin}/store): Self-custody Base Mainnet USDC (${BASE_USDC_ADDRESS} -> \`${basePayTo}\`) or Solana SPL USDC (\`EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v\` -> \`${solanaPayTo}\`) verified on-chain via \`eth_getTransactionReceipt\` / \`getTransaction\`.
 ${storeLines}
 
-## 1-Command MCP Server (Official MCP Registry: \`io.github.FOBRYN/chainlens-mcp\`)
-- Official Registry: https://registry.modelcontextprotocol.io/v0/servers?search=io.github.FOBRYN/chainlens-mcp
-- Remote Streamable HTTP MCP: \`${webOrigin}/mcp\` (zero install, 5 live tools)
+## MCP Servers (Official MCP Registry)
+- **Security MCP** (\`io.github.FOBRYN/chainlens-mcp\`): https://registry.modelcontextprotocol.io/v0/servers?search=io.github.FOBRYN/chainlens-mcp · Remote: \`${webOrigin}/mcp\`
+- **DeFi & Alpha MCP** (\`io.github.FOBRYN/chainlens-defi-mcp\`): https://registry.modelcontextprotocol.io/v0/servers?search=io.github.FOBRYN/chainlens-defi-mcp · Remote: \`${webOrigin}/mcp/defi\` (Polymarket, DexScreener, EVM Gas, Solana Rug Check)
 - Local Stdio Repo: https://github.com/FOBRYN/chainlens-mcp
 - Install: \`npx -y github:FOBRYN/chainlens-mcp\`
 - 7 tools: \`decode_evm_calldata\`, \`inspect_evm_bytecode\`, \`validate_solana_mint\`, \`x402_list_endpoints\`, \`x402_probe_payment\`, \`x402_call_paid_endpoint\`, \`format_x402_client_snippet\`

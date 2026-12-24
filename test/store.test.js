@@ -48,9 +48,9 @@ function makeSolTx({ pre = null, post = "15000000", owner = SOL_PAY_TO, mint = S
   };
 }
 
-test("crc32 and buildZip produce valid STORE zip archives for all 3 kits", () => {
+test("crc32 and buildZip produce valid STORE zip archives for all 4 kits", () => {
   assert.equal(crc32(new TextEncoder().encode("123456789")), 0xcbf43926);
-  assert.equal(STORE_CATALOG.length, 3);
+  assert.equal(STORE_CATALOG.length, 4);
   for (const item of STORE_CATALOG) {
     const zip = buildZip(item.buildFiles(PAY_TO, SOL_PAY_TO));
     assert.equal(zip[0], 0x50);
@@ -124,7 +124,7 @@ test("verifyKitPurchase supports RPC fallback on both Base and Solana", async ()
   assert.ok(solRes.downloadUrl.includes("chain=solana"));
 });
 
-test("worker serves dual-rail /store catalog and previews all 3 kits", async () => {
+test("worker serves dual-rail /store catalog and previews all 4 kits", async () => {
   const html = await worker.fetch(new Request("https://chainlens-web.example/store"));
   assert.equal(html.status, 200);
   const body = await html.text();
@@ -133,7 +133,7 @@ test("worker serves dual-rail /store catalog and previews all 3 kits", async () 
   const cat = await (await worker.fetch(new Request("https://chainlens-web.example/api/store/catalog"))).json();
   assert.equal(cat.ok, true);
   assert.equal(cat.paymentRails.length, 2);
-  assert.equal(cat.items.length, 3);
+  assert.equal(cat.items.length, 4);
 
   const prev = await (await worker.fetch(new Request("https://chainlens-web.example/api/store/preview?kit=dual-rail-x402-pro-bundle"))).json();
   assert.equal(prev.ok, true);

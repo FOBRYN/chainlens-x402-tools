@@ -27,7 +27,7 @@ export function renderStoreHtml(config) {
   <link rel="canonical" href="https://chainlens-web.dlagdhi.workers.dev/store" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="ChainLens Store — Dual-Rail Base &amp; Solana USDC Developer Kits" />
-  <meta property="og:description" content="Downloadable Cloudflare Workers x402 Paid API, Zero-Dep MCP Server, and Dual-Rail Pro Bundle kits ($9–$15 USDC on Base or Solana)." />
+  <meta property="og:description" content="Downloadable Cloudflare Workers x402 Paid API, Zero-Dep MCP Server, Dual-Rail Pro Bundle, and Polymarket+Solana Agent Alpha Kit ($9–$19 USDC on Base or Solana)." />
   <meta property="og:url" content="https://chainlens-web.dlagdhi.workers.dev/store" />
   <meta name="twitter:card" content="summary" />
   <meta name="twitter:title" content="ChainLens Store — Base &amp; Solana USDC x402 Kits" />

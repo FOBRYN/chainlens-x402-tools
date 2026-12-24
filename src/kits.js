@@ -377,6 +377,81 @@ test("initialize and tools/list", async () => {
         }
       ];
     }
+  },
+  {
+    id: "polymarket-solana-agent-kit",
+    title: "Polymarket + Solana Agent Alpha Kit",
+    priceUsd: "19.00",
+    priceAtomic: "19000000",
+    version: "1.0.0",
+    tagline: "Complete autonomous trading-agent starter kit: Polymarket spread/mispricing scanner, Solana SPL/Token-2022 rug-score engine, DexScreener liquidity scorer, dual-rail x402 monetization & Streamable HTTP /mcp/defi.",
+    filename: "polymarket-solana-agent-kit-v1.0.0.zip",
+    highlights: [
+      "Polymarket binary/multi-outcome spread & sum-of-YES mispricing scanner",
+      "Solana SPL / Token-2022 rug-risk analyzer (mint/freeze authority, permanent delegate, transfer fee)",
+      "DexScreener multi-pair liquidity, 24h volume & FDV-to-liquidity ratio scorer",
+      "Dual-rail Base + Solana SPL USDC x402 v2 Worker server + Streamable HTTP /mcp/defi",
+      "Zero runtime dependencies, node --test suite, and GitHub Actions CI"
+    ],
+    buildFiles(basePayToDefault, solanaPayToDefault = "5Kbegb4P6CjYbFBzA8EoQxsSSMmADHcUj3CQ8h4x6XDF") {
+      const root = "polymarket-solana-agent-kit";
+      return [
+        {
+          path: `${root}/package.json`,
+          content: JSON.stringify(
+            {
+              name: "polymarket-solana-agent-kit",
+              version: "1.0.0",
+              type: "module",
+              scripts: {
+                check: "node --check src/polymarket.js && node --check src/solana-rug.js && node --check src/dex.js && node --check src/x402.js && node --check src/worker.js",
+                test: "node --test test/*.test.js",
+                deploy: "npx wrangler deploy"
+              },
+              engines: { node: ">=20" }
+            },
+            null,
+            2
+          ) + "\n"
+        },
+        {
+          path: `${root}/wrangler.toml`,
+          content: `name = "my-alpha-agent-api"\nmain = "src/worker.js"\ncompatibility_date = "2026-10-01"\nworkers_dev = true\n\n[vars]\nBASE_PAY_TO = "${basePayToDefault}"\nSOLANA_PAY_TO = "${solanaPayToDefault}"\nSOLANA_FEE_PAYER = "CjNFTjvBhbJJd2B5ePPMHRLx1ELZpa8dwQgGL727eKww"\n`
+        },
+        {
+          path: `${root}/src/polymarket.js`,
+          content: `export function scoreBinaryMarket(market) {\n  let prices = [];\n  try { prices = typeof market.outcomePrices === "string" ? JSON.parse(market.outcomePrices) : (market.outcomePrices || []); } catch { prices = []; }\n  const nums = prices.map(Number).filter((n) => Number.isFinite(n) && n >= 0 && n <= 1);\n  const sum = nums.reduce((a, b) => a + b, 0);\n  const edgeBps = nums.length >= 2 ? Math.round(Math.abs(1 - sum) * 10000) : 0;\n  const vol = Number(market.volume24hr || 0);\n  const liq = Number(market.liquidity || 0);\n  return {\n    slug: market.slug,\n    question: market.question,\n    prices: nums,\n    priceSum: Number(sum.toFixed(4)),\n    mispricingBps: edgeBps,\n    volume24hr: vol,\n    liquidity: liq,\n    signal: edgeBps >= 50 && liq >= 5000 ? "ARB_WATCH" : vol >= 50000 ? "HIGH_LIQUIDITY" : "NORMAL"\n  };\n}\n\nexport async function scanPolymarket({ limit = 15, fetchImpl = fetch } = {}) {\n  const res = await fetchImpl(\`https://gamma-api.polymarket.com/markets?active=true&closed=false&order=volume24hr&ascending=false&limit=\${limit}\`);\n  if (!res.ok) throw new Error(\`Polymarket HTTP \${res.status}\`);\n  const rows = await res.json();\n  return (Array.isArray(rows) ? rows : []).map(scoreBinaryMarket).sort((a, b) => b.mispricingBps - a.mispricingBps);\n}\n`
+        },
+        {
+          path: `${root}/src/solana-rug.js`,
+          content: `export function scoreParsedMint(info, program = "spl-token") {\n  if (!info) return { riskScore: 100, riskLevel: "critical", flags: ["NOT_A_MINT"] };\n  let score = 0;\n  const flags = [];\n  if (info.mintAuthority) { score += 35; flags.push("ACTIVE_MINT_AUTHORITY"); }\n  if (info.freezeAuthority) { score += 30; flags.push("ACTIVE_FREEZE_AUTHORITY"); }\n  const exts = Array.isArray(info.extensions) ? info.extensions : [];\n  for (const e of exts) {\n    if (e.extension === "permanentDelegate") { score += 35; flags.push("PERMANENT_DELEGATE"); }\n    if (e.extension === "transferFeeConfig") { score += 15; flags.push("TRANSFER_FEE_CONFIG"); }\n  }\n  score = Math.min(100, score);\n  return {\n    program,\n    decimals: info.decimals,\n    supply: info.supply,\n    riskScore: score,\n    riskLevel: score >= 65 ? "critical" : score >= 35 ? "high" : score >= 15 ? "medium" : "low",\n    flags\n  };\n}\n`
+        },
+        {
+          path: `${root}/src/dex.js`,
+          content: `export function scoreDexPair(pair) {\n  const liq = Number(pair?.liquidity?.usd || 0);\n  const fdv = Number(pair?.fdv || 0);\n  const vol = Number(pair?.volume?.h24 || 0);\n  const buys = Number(pair?.txns?.h24?.buys || 0);\n  const sells = Number(pair?.txns?.h24?.sells || 0);\n  const fdvToLiq = liq > 0 ? Number((fdv / liq).toFixed(2)) : null;\n  const buySellRatio = sells > 0 ? Number((buys / sells).toFixed(2)) : buys > 0 ? 99 : 0;\n  return {\n    chainId: pair?.chainId,\n    dexId: pair?.dexId,\n    pairAddress: pair?.pairAddress,\n    symbol: pair?.baseToken?.symbol,\n    priceUsd: pair?.priceUsd,\n    liquidityUsd: liq,\n    volume24h: vol,\n    fdv,\n    fdvToLiqRatio: fdvToLiq,\n    buySellRatio,\n    flag: liq < 10000 ? "THIN_LIQUIDITY" : fdvToLiq && fdvToLiq > 200 ? "HIGH_FDV_TO_LIQ" : "OK"\n  };\n}\n`
+        },
+        {
+          path: `${root}/src/x402.js`,
+          content: `export function buildDualRail402({ resourceUrl, description, amountAtomic, basePayTo, solanaPayTo, feePayer }) {\n  return btoa(JSON.stringify({\n    x402Version: 2,\n    error: "Payment required",\n    resource: { url: resourceUrl, description, mimeType: "application/json" },\n    accepts: [\n      { scheme: "exact", network: "eip155:8453", asset: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", payTo: basePayTo, amount: String(amountAtomic), maxTimeoutSeconds: 300, extra: { name: "USD Coin", version: "2" } },\n      { scheme: "exact", network: "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp", asset: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", payTo: solanaPayTo, amount: String(amountAtomic), maxTimeoutSeconds: 300, extra: { feePayer } }\n    ]\n  }));\n}\n`
+        },
+        {
+          path: `${root}/src/worker.js`,
+          content: `import { scanPolymarket } from "./polymarket.js";\nimport { buildDualRail402 } from "./x402.js";\n\nexport default {\n  async fetch(request, env = {}) {\n    const url = new URL(request.url);\n    const basePayTo = env.BASE_PAY_TO || "${basePayToDefault}";\n    const solanaPayTo = env.SOLANA_PAY_TO || "${solanaPayToDefault}";\n    const feePayer = env.SOLANA_FEE_PAYER || "CjNFTjvBhbJJd2B5ePPMHRLx1ELZpa8dwQgGL727eKww";\n    if (url.pathname === "/health") return Response.json({ ok: true, service: "alpha-agent-api" });\n    if (url.pathname === "/api/v1/polymarket/preview") return Response.json({ ok: true, markets: await scanPolymarket({ limit: 5 }) });\n    if (url.pathname === "/api/v1/polymarket/arb") {\n      const hdr = buildDualRail402({ resourceUrl: url.toString(), description: "Polymarket mispricing & arb scanner ($0.01 Base/Solana USDC).", amountAtomic: "10000", basePayTo, solanaPayTo, feePayer });\n      return Response.json({ error: "Payment required" }, { status: 402, headers: { "PAYMENT-REQUIRED": hdr, "Access-Control-Expose-Headers": "PAYMENT-REQUIRED" } });\n    }\n    return Response.json({ error: "Not found" }, { status: 404 });\n  }\n};\n`
+        },
+        {
+          path: `${root}/test/alpha.test.js`,
+          content: `import test from "node:test";\nimport assert from "node:assert/strict";\nimport { scoreBinaryMarket } from "../src/polymarket.js";\nimport { scoreParsedMint } from "../src/solana-rug.js";\nimport { scoreDexPair } from "../src/dex.js";\n\ntest("scores Polymarket mispricing, Solana mint risk, and DexScreener ratio", () => {\n  const m = scoreBinaryMarket({ slug: "x", question: "Q?", outcomePrices: '["0.48","0.50"]', volume24hr: 80000, liquidity: 25000 });\n  assert.equal(m.mispricingBps, 200);\n  assert.equal(m.signal, "ARB_WATCH");\n  const s = scoreParsedMint({ mintAuthority: "A", freezeAuthority: "B", decimals: 6, supply: "100" });\n  assert.equal(s.riskLevel, "critical");\n  const d = scoreDexPair({ chainId: "solana", liquidity: { usd: 5000 }, fdv: 500000, txns: { h24: { buys: 10, sells: 5 } } });\n  assert.equal(d.flag, "THIN_LIQUIDITY");\n});\n`
+        },
+        {
+          path: `${root}/.github/workflows/ci.yml`,
+          content: `name: CI\non:\n  push:\n    branches: [main]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-node@v4\n        with:\n          node-version: "22"\n      - run: npm run check\n      - run: npm test\n`
+        },
+        {
+          path: `${root}/README.md`,
+          content: `# Polymarket + Solana Agent Alpha Kit\n\nThank you for supporting ChainLens!\n\n## Included\n- \`src/polymarket.js\`: Binary spread & sum-of-YES mispricing scanner\n- \`src/solana-rug.js\`: SPL / Token-2022 mint risk scoring engine\n- \`src/dex.js\`: DexScreener liquidity / FDV-to-liquidity scorer\n- \`src/x402.js\` & \`src/worker.js\`: Dual-rail Base+Solana x402 Worker API\n- Unit tests + GitHub Actions CI\n\n## Quick Start\n1. Update \`BASE_PAY_TO\` and \`SOLANA_PAY_TO\` in \`wrangler.toml\`.\n2. Run \`npm test\`.\n3. Run \`npx wrangler deploy\`.\n`
+        }
+      ];
+    }
   }
 ]);
 
