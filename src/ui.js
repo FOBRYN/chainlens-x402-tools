@@ -10,6 +10,27 @@ export function renderAppHtml(config) {
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>ChainLens Web — EVM Calldata Decoder, Bytecode Risk &amp; x402 Console</title>
   <meta name="description" content="Free deterministic EVM calldata decoder, contract bytecode risk inspector, and live x402 Base USDC API console for developers and AI agents." />
+  <link rel="canonical" href="https://chainlens-web.dlagdhi.workers.dev/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="ChainLens Web — EVM Calldata Decoder, Bytecode Risk &amp; x402 Console" />
+  <meta property="og:description" content="Free EVM calldata decoder &amp; bytecode inspector, $9 USDC starter kits, MCP server, and live x402 Base USDC security/intel APIs." />
+  <meta property="og:url" content="https://chainlens-web.dlagdhi.workers.dev/" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="ChainLens Web — EVM Security &amp; x402 Console" />
+  <meta name="twitter:description" content="Decode EVM calldata, inspect contract bytecode across 6 chains, and probe live x402 Base USDC APIs." />
+  <script type="application/ld+json">${JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    name: "ChainLens Web",
+    applicationCategory: "DeveloperApplication",
+    operatingSystem: "Web",
+    url: "https://chainlens-web.dlagdhi.workers.dev/",
+    description: "Free interactive EVM calldata decoder, PUSH-aware bytecode risk inspector, and live x402 Base USDC API console.",
+    offers: [
+      { "@type": "Offer", price: "0", priceCurrency: "USD", name: "Free Calldata Decoder & Bytecode Inspector" },
+      { "@type": "Offer", price: "9.00", priceCurrency: "USD", name: "Cloudflare Workers x402 Paid API Starter Kit", url: "https://chainlens-web.dlagdhi.workers.dev/store" }
+    ]
+  })}</script>
   <style>
     :root {
       --bg: #0b0d10;

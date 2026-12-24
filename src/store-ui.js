@@ -23,6 +23,32 @@ export function renderStoreHtml(config) {
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>ChainLens Store — Non-Custodial Base USDC Developer Kits</title>
   <meta name="description" content="Zero-KYC non-custodial Base Mainnet USDC digital storefront. Instant ZIP delivery verified on-chain via eth_getTransactionReceipt." />
+  <link rel="canonical" href="https://chainlens-web.dlagdhi.workers.dev/store" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="ChainLens Store — Non-Custodial Base USDC Developer Kits" />
+  <meta property="og:description" content="Downloadable Cloudflare Workers x402 Paid API &amp; Zero-Dep MCP Server starter kits ($9 USDC on Base, instant on-chain delivery)." />
+  <meta property="og:url" content="https://chainlens-web.dlagdhi.workers.dev/store" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="ChainLens Store — $9 USDC x402 Starter Kits" />
+  <meta name="twitter:description" content="Zero-KYC Base Mainnet USDC checkout with instant ZIP download verified via eth_getTransactionReceipt." />
+  <script type="application/ld+json">${JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": "Store",
+    name: "ChainLens Store",
+    url: "https://chainlens-web.dlagdhi.workers.dev/store",
+    description: "Non-custodial Base Mainnet USDC digital storefront for x402 developer starter kits.",
+    hasOfferCatalog: {
+      "@type": "OfferCatalog",
+      name: "x402 Developer Starter Kits",
+      itemListElement: STORE_CATALOG.map((k) => ({
+        "@type": "Offer",
+        name: k.title,
+        price: k.priceUsd,
+        priceCurrency: "USD",
+        url: `https://chainlens-web.dlagdhi.workers.dev/store#${k.id}`
+      }))
+    }
+  })}</script>
   <style>
     :root {
       --bg: #0b0d10; --panel: #12161c; --panel-2: #171c24; --border: #232a35;

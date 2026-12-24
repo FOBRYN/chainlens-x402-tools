@@ -6,6 +6,7 @@ import { renderStoreHtml } from "./store-ui.js";
 import { STORE_CATALOG, getStoreItem } from "./kits.js";
 import { BASE_RPC_LIST, BASE_USDC_ADDRESS, verifyKitPurchase } from "./store.js";
 import { buildZip } from "./zip.js";
+import { renderAiPluginJson, renderLlmsTxt, renderRobotsTxt, renderSitemapXml } from "./discovery.js";
 
 const DEFAULT_API_BASE = "https://chainlens-x402-api.dlagdhi.workers.dev";
 const DEFAULT_BASE_PAYTO = "0xA8B6fe1027abf8fa68eB462884015d8a1967e6cA";
@@ -170,6 +171,46 @@ export default {
           "Cache-Control": "no-store",
           ...SECURITY_HEADERS
         }
+      });
+    }
+
+    if (url.pathname === "/robots.txt") {
+      return new Response(renderRobotsTxt({ webOrigin: url.origin }), {
+        status: 200,
+        headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=3600", ...SECURITY_HEADERS }
+      });
+    }
+
+    if (url.pathname === "/sitemap.xml") {
+      return new Response(renderSitemapXml({ webOrigin: url.origin }), {
+        status: 200,
+        headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=3600", ...SECURITY_HEADERS }
+      });
+    }
+
+    if (url.pathname === "/.well-known/ai-plugin.json") {
+      return new Response(JSON.stringify(renderAiPluginJson({ webOrigin: url.origin, apiBase }), null, 2), {
+        status: 200,
+        headers: { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=1800", ...SECURITY_HEADERS }
+      });
+    }
+
+    if (url.pathname === "/llms.txt") {
+      let endpoints = [];
+      try {
+        const upstream = env.X402_API
+          ? await env.X402_API.fetch(`${apiBase}/.well-known/x402.json`, { headers: { Accept: "application/json" } })
+          : await fetch(`${apiBase}/.well-known/x402.json`, { headers: { Accept: "application/json" } });
+        if (upstream.ok) {
+          const cat = await upstream.json();
+          if (Array.isArray(cat.endpoints)) endpoints = cat.endpoints;
+        }
+      } catch {
+        // Fallback to static catalog reference inside renderLlmsTxt
+      }
+      return new Response(renderLlmsTxt({ webOrigin: url.origin, apiBase, basePayTo, solanaPayTo, endpoints }), {
+        status: 200,
+        headers: { "Content-Type": "text/plain; charset=utf-8", "Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=300", ...SECURITY_HEADERS }
       });
     }
 
