@@ -62,7 +62,8 @@ export function renderLlmsTxt({ webOrigin, apiBase, basePayTo, solanaPayTo, endp
 ${storeLines}
 
 ## 1-Command MCP Server (Claude Desktop / Cursor / VS Code / Antigravity)
-- Repo: https://github.com/FOBRYN/chainlens-mcp
+- Remote Streamable HTTP MCP: \`${webOrigin}/mcp\` (zero install, 5 live tools)
+- Local Stdio Repo: https://github.com/FOBRYN/chainlens-mcp
 - Install: \`npx -y github:FOBRYN/chainlens-mcp\`
 - 7 tools: \`decode_evm_calldata\`, \`inspect_evm_bytecode\`, \`validate_solana_mint\`, \`x402_list_endpoints\`, \`x402_probe_payment\`, \`x402_call_paid_endpoint\`, \`format_x402_client_snippet\`
 

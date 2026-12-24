@@ -7,6 +7,7 @@ import { STORE_CATALOG, getStoreItem } from "./kits.js";
 import { BASE_RPC_LIST, BASE_USDC_ADDRESS, verifyKitPurchase } from "./store.js";
 import { buildZip } from "./zip.js";
 import { renderAiPluginJson, renderLlmsTxt, renderRobotsTxt, renderSitemapXml } from "./discovery.js";
+import { handleRemoteMcp } from "./remote-mcp.js";
 
 const DEFAULT_API_BASE = "https://chainlens-x402-api.dlagdhi.workers.dev";
 const DEFAULT_BASE_PAYTO = "0xA8B6fe1027abf8fa68eB462884015d8a1967e6cA";
@@ -212,6 +213,18 @@ export default {
         status: 200,
         headers: { "Content-Type": "text/plain; charset=utf-8", "Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=300", ...SECURITY_HEADERS }
       });
+    }
+
+    if (url.pathname === "/mcp" && request.method === "POST") {
+      let rpcBody;
+      try {
+        rpcBody = await request.json();
+      } catch {
+        return json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400);
+      }
+      const response = await handleRemoteMcp(rpcBody, { apiBase, basePayTo, env });
+      if (response === null) return new Response(null, { status: 202, headers: { "Access-Control-Allow-Origin": "*", ...SECURITY_HEADERS } });
+      return json(response, 200);
     }
 
     if (url.pathname === "/health") {
