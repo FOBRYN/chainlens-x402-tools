@@ -2,18 +2,22 @@ import { decodeCalldata, normalizeHex } from "./decoder.js";
 import { inspectBytecode } from "./bytecode.js";
 import { decodePaymentRequiredHeader, isAllowedX402Url } from "./x402.js";
 import { renderAppHtml } from "./ui.js";
+import { renderStoreHtml } from "./store-ui.js";
+import { STORE_CATALOG, getStoreItem } from "./kits.js";
+import { BASE_RPC_LIST, BASE_USDC_ADDRESS, verifyKitPurchase } from "./store.js";
+import { buildZip } from "./zip.js";
 
 const DEFAULT_API_BASE = "https://chainlens-x402-api.dlagdhi.workers.dev";
 const DEFAULT_BASE_PAYTO = "0xA8B6fe1027abf8fa68eB462884015d8a1967e6cA";
 const DEFAULT_SOL_PAYTO = "5Kbegb4P6CjYbFBzA8EoQxsSSMmADHcUj3CQ8h4x6XDF";
 
 const PUBLIC_RPCS = Object.freeze({
-  base: "https://mainnet.base.org",
-  ethereum: "https://cloudflare-eth.com",
-  arbitrum: "https://arb1.arbitrum.io/rpc",
-  optimism: "https://mainnet.optimism.io",
-  polygon: "https://polygon-rpc.com",
-  bsc: "https://bsc-dataseed.binance.org"
+  base: BASE_RPC_LIST,
+  ethereum: ["https://cloudflare-eth.com", "https://ethereum-rpc.publicnode.com"],
+  arbitrum: ["https://arb1.arbitrum.io/rpc", "https://arbitrum-one-rpc.publicnode.com"],
+  optimism: ["https://mainnet.optimism.io", "https://optimism-rpc.publicnode.com"],
+  polygon: ["https://polygon-rpc.com", "https://polygon-bor-rpc.publicnode.com"],
+  bsc: ["https://bsc-dataseed.binance.org", "https://bsc-rpc.publicnode.com"]
 });
 
 const SECURITY_HEADERS = {
@@ -83,6 +87,92 @@ export default {
       });
     }
 
+    if (url.pathname === "/store" || url.pathname === "/store/") {
+      return new Response(renderStoreHtml({ apiBase, basePayTo, solanaPayTo }), {
+        status: 200,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "public, max-age=120",
+          ...SECURITY_HEADERS
+        }
+      });
+    }
+
+    if (url.pathname === "/api/store/catalog" && request.method === "GET") {
+      return json({
+        ok: true,
+        network: "eip155:8453",
+        asset: BASE_USDC_ADDRESS,
+        payTo: basePayTo,
+        items: STORE_CATALOG.map(({ id, title, priceUsd, priceAtomic, version, tagline, filename, highlights }) => ({
+          id,
+          title,
+          priceUsd,
+          priceAtomic,
+          version,
+          tagline,
+          filename,
+          highlights,
+          previewUrl: `/api/store/preview?kit=${encodeURIComponent(id)}`
+        }))
+      });
+    }
+
+    if (url.pathname === "/api/store/preview" && request.method === "GET") {
+      const kitId = url.searchParams.get("kit") || "";
+      const item = getStoreItem(kitId);
+      if (!item) return json({ ok: false, error: `Unknown kit '${kitId}'.` }, 404);
+      const files = item.buildFiles(basePayTo);
+      const encoder = new TextEncoder();
+      const summary = files.map((f) => ({ path: f.path, bytes: encoder.encode(f.content).length }));
+      const readme = files.find((f) => f.path.endsWith("README.md"));
+      return json({
+        ok: true,
+        id: item.id,
+        title: item.title,
+        priceUsd: item.priceUsd,
+        priceAtomic: item.priceAtomic,
+        fileCount: summary.length,
+        totalBytes: summary.reduce((a, b) => a + b.bytes, 0),
+        files: summary,
+        readmePreview: readme ? readme.content : ""
+      });
+    }
+
+    if (url.pathname === "/api/store/verify" && request.method === "POST") {
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return json({ ok: false, error: "Invalid JSON body." }, 400);
+      }
+      const result = await verifyKitPurchase({
+        kitId: String(body?.kit || ""),
+        txHash: String(body?.txHash || ""),
+        payTo: basePayTo
+      });
+      return json(result, result.ok ? 200 : result.status || 400);
+    }
+
+    if (url.pathname === "/api/store/download" && request.method === "GET") {
+      const kitId = url.searchParams.get("kit") || "";
+      const txHash = url.searchParams.get("tx") || "";
+      const result = await verifyKitPurchase({ kitId, txHash, payTo: basePayTo });
+      if (!result.ok) return json(result, result.status || 400);
+      if (!result.paid) return json({ ok: false, error: "Payment not verified on Base Mainnet.", reason: result.reason }, 402);
+      const item = getStoreItem(kitId);
+      const zipBytes = buildZip(item.buildFiles(basePayTo));
+      return new Response(zipBytes, {
+        status: 200,
+        headers: {
+          "Content-Type": "application/zip",
+          "Content-Disposition": `attachment; filename="${item.filename}"`,
+          "Cache-Control": "no-store",
+          ...SECURITY_HEADERS
+        }
+      });
+    }
+
     if (url.pathname === "/health") {
       return json({
         ok: true,
@@ -129,25 +219,35 @@ export default {
     if (url.pathname === "/api/free/bytecode" && request.method === "GET") {
       const chain = (url.searchParams.get("chain") || "base").toLowerCase();
       const address = (url.searchParams.get("address") || "").trim();
-      const rpcUrl = PUBLIC_RPCS[chain];
-      if (!rpcUrl) return json({ ok: false, error: `Unsupported chain '${chain}'.` }, 400);
+      const rpcList = PUBLIC_RPCS[chain];
+      if (!rpcList) return json({ ok: false, error: `Unsupported chain '${chain}'.` }, 400);
       if (!/^0x[a-fA-F0-9]{40}$/.test(address)) return json({ ok: false, error: "Invalid EVM address." }, 400);
 
-      try {
-        const rpcRes = await fetch(rpcUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_getCode", params: [address, "latest"] })
-        });
-        if (!rpcRes.ok) return json({ ok: false, error: `RPC returned HTTP ${rpcRes.status}.` }, 502);
-        const rpcJson = await rpcRes.json();
-        if (rpcJson.error) return json({ ok: false, error: rpcJson.error.message || "RPC error." }, 502);
-        const bytecode = normalizeHex(rpcJson.result || "0x");
-        const report = inspectBytecode(bytecode || "0x");
-        return json({ ...report, chain, address, upgradeToX402: `${apiBase}/api/v1/evm/audit?address=${address}&chain=${chain}` });
-      } catch (err) {
-        return json({ ok: false, error: `RPC fetch failed: ${err.message}` }, 502);
+      let lastErr = "RPC fetch failed";
+      for (const rpcUrl of rpcList) {
+        try {
+          const rpcRes = await fetch(rpcUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_getCode", params: [address, "latest"] })
+          });
+          if (!rpcRes.ok) {
+            lastErr = `RPC ${rpcUrl} returned HTTP ${rpcRes.status}.`;
+            continue;
+          }
+          const rpcJson = await rpcRes.json();
+          if (rpcJson.error) {
+            lastErr = rpcJson.error.message || "RPC error.";
+            continue;
+          }
+          const bytecode = normalizeHex(rpcJson.result || "0x");
+          const report = inspectBytecode(bytecode || "0x");
+          return json({ ...report, chain, address, rpcUsed: rpcUrl, upgradeToX402: `${apiBase}/api/v1/evm/audit?address=${address}&chain=${chain}` });
+        } catch (err) {
+          lastErr = `RPC fetch failed: ${err.message}`;
+        }
       }
+      return json({ ok: false, error: lastErr }, 502);
     }
 
     if (url.pathname === "/api/live-catalog" && request.method === "GET") {

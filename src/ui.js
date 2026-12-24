@@ -157,7 +157,10 @@ export function renderAppHtml(config) {
           <div class="sub">Free EVM Calldata Decoder, Bytecode Risk Inspector &amp; Live x402 Base USDC Console</div>
         </div>
       </div>
-      <div class="status-pill" id="apiStatus"><span class="dot" id="apiDot"></span><span id="apiStatusText">checking x402 api...</span></div>
+      <div class="row" style="margin:0;">
+        <a class="status-pill" href="/store" style="color:var(--accent);border-color:rgba(56,189,248,0.4);">Store · $9 USDC Kits</a>
+        <div class="status-pill" id="apiStatus"><span class="dot" id="apiDot"></span><span id="apiStatusText">checking x402 api...</span></div>
+      </div>
     </header>
 
     <div class="tabs" role="tablist">

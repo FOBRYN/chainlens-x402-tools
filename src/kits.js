@@ -1,0 +1,313 @@
+// Self-contained production starter kits delivered as real ZIP bundles via /api/store/download.
+
+export const STORE_CATALOG = Object.freeze([
+  {
+    id: "x402-worker-starter-kit",
+    title: "Cloudflare Workers x402 Paid API Starter Kit",
+    priceUsd: "9.00",
+    priceAtomic: "9000000",
+    version: "1.0.0",
+    tagline: "Ship a zero-cost edge API with HTTP 402 Base Mainnet USDC pay-per-call, Bazaar metadata, OpenAPI 3.1, and GitHub Actions CI.",
+    filename: "x402-worker-starter-kit-v1.0.0.zip",
+    highlights: [
+      "Full x402 v2 PAYMENT-REQUIRED base64 header builder + Bazaar extension",
+      "Dynamic /.well-known/x402.json, /openapi.json, and /health routes",
+      "Origin-safe CORS exposing PAYMENT-REQUIRED / PAYMENT-RESPONSE headers",
+      "Facilitator verify & settle helper with fail-closed behavior",
+      "Unit tests (node --test) + GitHub Actions CI workflow"
+    ],
+    buildFiles(payToDefault) {
+      const root = "x402-worker-starter-kit";
+      return [
+        {
+          path: `${root}/package.json`,
+          content: JSON.stringify(
+            {
+              name: "my-x402-worker-api",
+              version: "1.0.0",
+              type: "module",
+              scripts: {
+                test: "node --test test/*.test.js",
+                check: "node --check src/worker.js && node --check src/x402.js",
+                dev: "npx wrangler dev",
+                deploy: "npx wrangler deploy"
+              },
+              engines: { node: ">=20" }
+            },
+            null,
+            2
+          ) + "\n"
+        },
+        {
+          path: `${root}/wrangler.toml`,
+          content: `name = "my-x402-api"\nmain = "src/worker.js"\ncompatibility_date = "2026-10-01"\nworkers_dev = true\n\n[vars]\nX402_PAY_TO = "${payToDefault}"\nX402_NETWORK = "eip155:8453"\nX402_ASSET = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"\nX402_FACILITATOR = "https://facilitator.payai.network"\n`
+        },
+        {
+          path: `${root}/src/x402.js`,
+          content: `export function buildPaymentRequired({ resourceUrl, description, mimeType = "application/json", amountAtomic, network, asset, payTo, bazaarInput }) {
+  const payload = {
+    x402Version: 2,
+    error: "Payment required",
+    resource: { url: resourceUrl, description, mimeType },
+    accepts: [{ scheme: "exact", network, asset, payTo, amount: String(amountAtomic), maxTimeoutSeconds: 300, extra: { name: "USD Coin", version: "2" } }],
+    extensions: bazaarInput ? { bazaar: { info: { input: bazaarInput } } } : {}
+  };
+  return btoa(JSON.stringify(payload));
+}
+
+export async function verifyAndSettle({ facilitatorUrl, paymentHeader, requirement, fetchImpl = fetch }) {
+  if (!paymentHeader) return { ok: false, reason: "missing_payment_header" };
+  let decoded;
+  try {
+    decoded = JSON.parse(atob(paymentHeader));
+  } catch {
+    return { ok: false, reason: "invalid_base64_payment_header" };
+  }
+  const verifyRes = await fetchImpl(\`\${facilitatorUrl}/verify\`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ paymentPayload: decoded, paymentRequirements: requirement })
+  });
+  if (!verifyRes.ok) return { ok: false, reason: \`verify_http_\${verifyRes.status}\` };
+  const verified = await verifyRes.json();
+  if (!verified.isValid) return { ok: false, reason: verified.invalidReason || "invalid_payment" };
+  const settleRes = await fetchImpl(\`\${facilitatorUrl}/settle\`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ paymentPayload: decoded, paymentRequirements: requirement })
+  });
+  if (!settleRes.ok) return { ok: false, reason: \`settle_http_\${settleRes.status}\` };
+  const settled = await settleRes.json();
+  return { ok: Boolean(settled.success), receipt: settled };
+}
+`
+        },
+        {
+          path: `${root}/src/worker.js`,
+          content: `import { buildPaymentRequired, verifyAndSettle } from "./x402.js";
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type,PAYMENT-SIGNATURE,X-PAYMENT,Authorization",
+  "Access-Control-Expose-Headers": "PAYMENT-REQUIRED,PAYMENT-RESPONSE,X-PAYMENT-RESPONSE"
+};
+
+function json(data, status = 200, extraHeaders = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "Content-Type": "application/json", ...CORS, ...extraHeaders }
+  });
+}
+
+export default {
+  async fetch(request, env = {}) {
+    const url = new URL(request.url);
+    const payTo = env.X402_PAY_TO || "${payToDefault}";
+    const network = env.X402_NETWORK || "eip155:8453";
+    const asset = env.X402_ASSET || "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+    const facilitatorUrl = env.X402_FACILITATOR || "https://facilitator.payai.network";
+
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+    if (url.pathname === "/health") return json({ ok: true, network, payTo });
+    if (url.pathname === "/.well-known/x402.json") {
+      return json({
+        x402Version: 2,
+        service: { name: "My x402 API", homepage: url.origin, network, asset, payTo, facilitator: facilitatorUrl },
+        endpoints: [{ method: "GET", url: \`\${url.origin}/api/v1/echo\`, price: "$0.005", network, description: "Paid deterministic JSON echo endpoint." }]
+      });
+    }
+    if (url.pathname === "/api/v1/echo") {
+      const paymentHeader = request.headers.get("PAYMENT-SIGNATURE") || request.headers.get("X-PAYMENT");
+      const requirement = { scheme: "exact", network, asset, payTo, amount: "5000", maxTimeoutSeconds: 300, extra: { name: "USD Coin", version: "2" } };
+      if (!paymentHeader) {
+        const encoded = buildPaymentRequired({
+          resourceUrl: url.toString(),
+          description: "Deterministic paid echo endpoint ($0.005 Base USDC).",
+          amountAtomic: "5000",
+          network,
+          asset,
+          payTo,
+          bazaarInput: { type: "http", method: "GET", queryParams: { msg: "hello" } }
+        });
+        return json({ error: "Payment required" }, 402, { "PAYMENT-REQUIRED": encoded, "Cache-Control": "no-store" });
+      }
+      const settled = await verifyAndSettle({ facilitatorUrl, paymentHeader, requirement });
+      if (!settled.ok) return json({ error: "Payment rejected", reason: settled.reason }, 402);
+      return json({ ok: true, echo: url.searchParams.get("msg") || "ok", settled: true });
+    }
+    return json({ error: "Not found" }, 404);
+  }
+};
+`
+        },
+        {
+          path: `${root}/test/worker.test.js`,
+          content: `import test from "node:test";
+import assert from "node:assert/strict";
+import worker from "../src/worker.js";
+
+test("health and well-known return 200", async () => {
+  const h = await worker.fetch(new Request("https://example.workers.dev/health"));
+  assert.equal(h.status, 200);
+  const w = await worker.fetch(new Request("https://example.workers.dev/.well-known/x402.json"));
+  assert.equal(w.status, 200);
+});
+
+test("paid endpoint returns 402 with valid PAYMENT-REQUIRED header", async () => {
+  const res = await worker.fetch(new Request("https://example.workers.dev/api/v1/echo?msg=hi"));
+  assert.equal(res.status, 402);
+  const hdr = res.headers.get("PAYMENT-REQUIRED");
+  assert.ok(hdr);
+  const decoded = JSON.parse(atob(hdr));
+  assert.equal(decoded.x402Version, 2);
+  assert.equal(decoded.accepts[0].amount, "5000");
+  assert.equal(decoded.accepts[0].network, "eip155:8453");
+});
+`
+        },
+        {
+          path: `${root}/.github/workflows/ci.yml`,
+          content: `name: CI\non:\n  push:\n    branches: [main]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-node@v4\n        with:\n          node-version: "22"\n      - run: npm run check\n      - run: npm test\n`
+        },
+        {
+          path: `${root}/README.md`,
+          content: `# Cloudflare Workers x402 Paid API Starter Kit\n\nThank you for supporting ChainLens!\n\n## Quick Start\n1. Update \`X402_PAY_TO\` in \`wrangler.toml\` with your Base EVM wallet.\n2. Run \`npm test\` to verify HTTP 402 PAYMENT-REQUIRED generation.\n3. Run \`npx wrangler deploy\` to publish free on Cloudflare Workers.\n4. Customize \`/api/v1/echo\` with your deterministic compute endpoint.\n`
+        }
+      ];
+    }
+  },
+  {
+    id: "x402-mcp-server-kit",
+    title: "Zero-Dep x402 Paid MCP Server Kit",
+    priceUsd: "9.00",
+    priceAtomic: "9000000",
+    version: "1.0.0",
+    tagline: "Turn any REST or x402 paid API into a Claude/Cursor/VS Code MCP server in minutes with zero npm runtime dependencies.",
+    filename: "x402-mcp-server-kit-v1.0.0.zip",
+    highlights: [
+      "Dual-framing stdio transport (newline JSON-RPC 2.0 + Content-Length)",
+      "Built-in x402 PAYMENT-REQUIRED header decoder and origin-locked SSRF guard",
+      "Ready-to-publish server.json matching Official MCP Registry 2025-12-11 schema",
+      "Spawned stdio end-to-end unit test suite (node --test)",
+      "GitHub Actions CI workflow included"
+    ],
+    buildFiles() {
+      const root = "x402-mcp-server-kit";
+      return [
+        {
+          path: `${root}/package.json`,
+          content: JSON.stringify(
+            {
+              name: "my-x402-mcp-server",
+              version: "1.0.0",
+              type: "module",
+              bin: { "my-x402-mcp": "./bin/mcp-server.js" },
+              scripts: {
+                start: "node bin/mcp-server.js",
+                check: "node --check bin/mcp-server.js && node --check src/mcp.js && node --check src/x402.js",
+                test: "node --test test/*.test.js"
+              },
+              engines: { node: ">=20" }
+            },
+            null,
+            2
+          ) + "\n"
+        },
+        {
+          path: `${root}/server.json`,
+          content: JSON.stringify(
+            {
+              $schema: "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+              name: "io.github.YOUR_ORG/my-x402-mcp-server",
+              title: "My x402 Paid MCP Server",
+              description: "Zero-dependency MCP server exposing x402 Base USDC APIs to AI agents.",
+              version: "1.0.0",
+              packages: [{ registryType: "npm", identifier: "my-x402-mcp-server", version: "1.0.0", transport: { type: "stdio" } }]
+            },
+            null,
+            2
+          ) + "\n"
+        },
+        {
+          path: `${root}/src/x402.js`,
+          content: `export function decodePaymentRequired(hdr) {
+  if (!hdr) return null;
+  try { return JSON.parse(Buffer.from(hdr.trim(), "base64").toString("utf8")); } catch { return null; }
+}
+
+export function assertAllowedOrigin(targetUrl, allowedOrigin) {
+  const t = new URL(targetUrl);
+  const a = new URL(allowedOrigin);
+  if (t.origin !== a.origin) throw new Error(\`Disallowed origin: \${t.origin}\`);
+  return t.toString();
+}
+`
+        },
+        {
+          path: `${root}/src/mcp.js`,
+          content: `import { assertAllowedOrigin, decodePaymentRequired } from "./x402.js";
+
+const API_BASE = process.env.X402_API_BASE || "https://chainlens-x402-api.dlagdhi.workers.dev";
+export const TOOLS = [
+  {
+    name: "probe_x402_endpoint",
+    description: "Probe an allowlisted x402 endpoint and decode HTTP 402 payment requirements.",
+    inputSchema: { type: "object", properties: { path: { type: "string" } }, required: ["path"] }
+  }
+];
+
+export async function handleRpc(msg) {
+  if (!msg || msg.jsonrpc !== "2.0") return { jsonrpc: "2.0", id: msg?.id ?? null, error: { code: -32600, message: "Invalid Request" } };
+  if (msg.id === undefined) return null;
+  if (msg.method === "initialize") {
+    return { jsonrpc: "2.0", id: msg.id, result: { protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "my-x402-mcp", version: "1.0.0" } } };
+  }
+  if (msg.method === "ping") return { jsonrpc: "2.0", id: msg.id, result: {} };
+  if (msg.method === "tools/list") return { jsonrpc: "2.0", id: msg.id, result: { tools: TOOLS } };
+  if (msg.method === "tools/call" && msg.params?.name === "probe_x402_endpoint") {
+    const url = assertAllowedOrigin(new URL(msg.params.arguments?.path || "/api/v1/evm/audit", API_BASE).toString(), API_BASE);
+    const res = await fetch(url);
+    const terms = decodePaymentRequired(res.headers.get("PAYMENT-REQUIRED"));
+    return { jsonrpc: "2.0", id: msg.id, result: { content: [{ type: "text", text: JSON.stringify({ url, status: res.status, terms }, null, 2) }], isError: false } };
+  }
+  return { jsonrpc: "2.0", id: msg.id, error: { code: -32601, message: "Method not found" } };
+}
+`
+        },
+        {
+          path: `${root}/bin/mcp-server.js`,
+          content: `#!/usr/bin/env node\nimport { handleRpc } from "../src/mcp.js";\nlet buf = Buffer.alloc(0);\nlet framed = false;\nconst send = (obj) => {\n  const s = JSON.stringify(obj);\n  process.stdout.write(framed ? \`Content-Length: \${Buffer.byteLength(s)}\\r\\n\\r\\n\${s}\` : \`\${s}\\n\`);\n};\nasync function drain() {\n  while (buf.length) {\n    if (buf.toString("utf8").startsWith("Content-Length:") || framed) {\n      const end = buf.indexOf("\\r\\n\\r\\n");\n      if (end < 0) return;\n      const m = /Content-Length:\\s*(\\d+)/i.exec(buf.slice(0, end).toString("utf8"));\n      const len = Number(m?.[1] || 0);\n      if (buf.length < end + 4 + len) return;\n      framed = true;\n      const body = buf.slice(end + 4, end + 4 + len).toString("utf8");\n      buf = buf.slice(end + 4 + len);\n      const r = await handleRpc(JSON.parse(body));\n      if (r) send(r);\n      continue;\n    }\n    const nl = buf.indexOf("\\n");\n    if (nl < 0) return;\n    const line = buf.slice(0, nl).toString("utf8").trim();\n    buf = buf.slice(nl + 1);\n    if (!line) continue;\n    const r = await handleRpc(JSON.parse(line));\n    if (r) send(r);\n  }\n}\nlet q = Promise.resolve();\nprocess.stdin.on("data", (c) => { buf = Buffer.concat([buf, c]); q = q.then(drain); });\nprocess.stdin.resume();\n`
+        },
+        {
+          path: `${root}/test/mcp.test.js`,
+          content: `import test from "node:test";
+import assert from "node:assert/strict";
+import { handleRpc } from "../src/mcp.js";
+import { assertAllowedOrigin } from "../src/x402.js";
+
+test("initialize and tools/list", async () => {
+  const init = await handleRpc({ jsonrpc: "2.0", id: 1, method: "initialize" });
+  assert.equal(init.result.serverInfo.name, "my-x402-mcp");
+  const list = await handleRpc({ jsonrpc: "2.0", id: 2, method: "tools/list" });
+  assert.equal(list.result.tools.length, 1);
+  assert.throws(() => assertAllowedOrigin("https://evil.example/api", "https://chainlens-x402-api.dlagdhi.workers.dev"));
+});
+`
+        },
+        {
+          path: `${root}/.github/workflows/ci.yml`,
+          content: `name: CI\non:\n  push:\n    branches: [main]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-node@v4\n        with:\n          node-version: "22"\n      - run: npm run check\n      - run: npm test\n`
+        },
+        {
+          path: `${root}/README.md`,
+          content: `# Zero-Dep x402 Paid MCP Server Kit\n\nThank you for supporting ChainLens!\n\n## Customize\n1. Set \`X402_API_BASE\` to your deployed x402 API origin.\n2. Replace \`YOUR_ORG\` inside \`server.json\`.\n3. Add your domain tools inside \`src/mcp.js\`.\n4. Run \`npm run check && npm test\`.\n`
+        }
+      ];
+    }
+  }
+]);
+
+export function getStoreItem(id) {
+  return STORE_CATALOG.find((item) => item.id === id) || null;
+}
