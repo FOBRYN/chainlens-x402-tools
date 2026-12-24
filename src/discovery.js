@@ -45,7 +45,7 @@ export function renderLlmsTxt({ webOrigin, apiBase, basePayTo, solanaPayTo, endp
     : `- Live catalog: ${apiBase}/.well-known/x402.json\n- OpenAPI 3.1: ${apiBase}/openapi.json`;
 
   const storeLines = STORE_CATALOG.map(
-    (k) => `- **${k.title}** — $${k.priceUsd} USDC (\`${k.priceAtomic}\` atomic Base USDC) | Preview: ${webOrigin}/api/store/preview?kit=${k.id}`
+    (k) => `- **${k.title}** — $${k.priceUsd} USDC (\`${k.priceAtomic}\` atomic Base or Solana USDC) | Preview: ${webOrigin}/api/store/preview?kit=${k.id}`
   ).join("\n");
 
   return `# ChainLens — EVM, Solana & x402 Security Tooling

@@ -15,7 +15,9 @@ export const BASE_RPC_LIST = Object.freeze([
 
 export const SOLANA_RPC_LIST = Object.freeze([
   "https://api.mainnet-beta.solana.com",
-  "https://solana-rpc.publicnode.com"
+  "https://api.mainnet.solana.com",
+  "https://solana-rpc.publicnode.com",
+  "https://solana.drpc.org"
 ]);
 
 const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
