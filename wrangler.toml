@@ -1,0 +1,13 @@
+name = "chainlens-web"
+main = "src/worker.js"
+compatibility_date = "2026-10-01"
+workers_dev = true
+
+[[services]]
+binding = "X402_API"
+service = "chainlens-x402-api"
+
+[vars]
+X402_API_BASE = "https://chainlens-x402-api.dlagdhi.workers.dev"
+BASE_USDC_PAYTO = "0xA8B6fe1027abf8fa68eB462884015d8a1967e6cA"
+SOLANA_USDC_PAYTO = "5Kbegb4P6CjYbFBzA8EoQxsSSMmADHcUj3CQ8h4x6XDF"
