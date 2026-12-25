@@ -64,6 +64,7 @@ ${storeLines}
 ## MCP Servers (Official MCP Registry)
 - **Security MCP** (\`io.github.FOBRYN/chainlens-mcp\`): https://registry.modelcontextprotocol.io/v0/servers?search=io.github.FOBRYN/chainlens-mcp · Remote: \`${webOrigin}/mcp\`
 - **DeFi & Alpha MCP** (\`io.github.FOBRYN/chainlens-defi-mcp\`): https://registry.modelcontextprotocol.io/v0/servers?search=io.github.FOBRYN/chainlens-defi-mcp · Remote: \`${webOrigin}/mcp/defi\` (Polymarket, DexScreener, EVM Gas, Solana Rug Check)
+- **Solana RugCheck MCP** (\`io.github.FOBRYN/solana-rugcheck-mcp\`): https://registry.modelcontextprotocol.io/v0/servers?search=io.github.FOBRYN/solana-rugcheck-mcp · Remote: \`${webOrigin}/mcp/solana\` (SPL/Token-2022 rug check, mint authorities, Solana DEX liquidity)
 - Local Stdio Repo: https://github.com/FOBRYN/chainlens-mcp
 - Install: \`npx -y github:FOBRYN/chainlens-mcp\`
 - 7 tools: \`decode_evm_calldata\`, \`inspect_evm_bytecode\`, \`validate_solana_mint\`, \`x402_list_endpoints\`, \`x402_probe_payment\`, \`x402_call_paid_endpoint\`, \`format_x402_client_snippet\`
