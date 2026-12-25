@@ -109,6 +109,7 @@ export function renderStoreHtml(config) {
       </div>
       <nav class="nav">
         <a href="/">Inspector</a>
+        <a href="/alpha">Alpha</a>
         <a href="/store" class="active">Store</a>
       </nav>
     </header>

@@ -9,7 +9,7 @@
   },
   "scripts": {
     "test": "node --test test/*.test.js",
-    "check": "node --check src/decoder.js && node --check src/bytecode.js && node --check src/x402.js && node --check src/ui.js && node --check src/zip.js && node --check src/kits.js && node --check src/store.js && node --check src/store-ui.js && node --check src/discovery.js && node --check src/remote-mcp.js && node --check src/defi-mcp.js && node --check src/solana-mcp.js && node --check src/worker.js",
+    "check": "node --check src/decoder.js && node --check src/bytecode.js && node --check src/x402.js && node --check src/ui.js && node --check src/zip.js && node --check src/kits.js && node --check src/store.js && node --check src/store-ui.js && node --check src/discovery.js && node --check src/remote-mcp.js && node --check src/defi-mcp.js && node --check src/solana-mcp.js && node --check src/alpha.js && node --check src/alpha-ui.js && node --check src/worker.js",
     "dev": "npx wrangler dev",
     "deploy": "npx wrangler deploy"
   },

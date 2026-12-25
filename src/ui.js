@@ -179,7 +179,8 @@ export function renderAppHtml(config) {
         </div>
       </div>
       <div class="row" style="margin:0;">
-        <a class="status-pill" href="/store" style="color:var(--accent);border-color:rgba(56,189,248,0.4);">Store · $9 USDC Kits</a>
+        <a class="status-pill" href="/alpha" style="color:var(--green);border-color:rgba(34,197,94,0.4);">Live Alpha</a>
+        <a class="status-pill" href="/store" style="color:var(--accent);border-color:rgba(56,189,248,0.4);">Store · $9–$19 Kits</a>
         <div class="status-pill" id="apiStatus"><span class="dot" id="apiDot"></span><span id="apiStatusText">checking x402 api...</span></div>
       </div>
     </header>

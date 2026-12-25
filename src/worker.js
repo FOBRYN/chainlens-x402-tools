@@ -10,6 +10,8 @@ import { renderAiPluginJson, renderLlmsTxt, renderRobotsTxt, renderSitemapXml } 
 import { handleRemoteMcp } from "./remote-mcp.js";
 import { handleDefiRemoteMcp } from "./defi-mcp.js";
 import { handleSolanaRemoteMcp } from "./solana-mcp.js";
+import { DEFAULT_POLYALPHA_BASE, buildAlphaSnapshot } from "./alpha.js";
+import { renderAlphaHtml } from "./alpha-ui.js";
 
 const DEFAULT_API_BASE = "https://chainlens-x402-api.dlagdhi.workers.dev";
 const DEFAULT_BASE_PAYTO = "0xA8B6fe1027abf8fa68eB462884015d8a1967e6cA";
@@ -66,6 +68,7 @@ export default {
   async fetch(request, env = {}) {
     const url = new URL(request.url);
     const apiBase = env.X402_API_BASE || DEFAULT_API_BASE;
+    const polyAlphaBase = env.POLYALPHA_API_BASE || DEFAULT_POLYALPHA_BASE;
     const basePayTo = env.BASE_USDC_PAYTO || DEFAULT_BASE_PAYTO;
     const solanaPayTo = env.SOLANA_USDC_PAYTO || DEFAULT_SOL_PAYTO;
 
@@ -89,6 +92,22 @@ export default {
           ...SECURITY_HEADERS
         }
       });
+    }
+
+    if (url.pathname === "/alpha" || url.pathname === "/alpha/") {
+      return new Response(renderAlphaHtml({ apiBase, polyAlphaBase, basePayTo, solanaPayTo }), {
+        status: 200,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "public, max-age=60",
+          ...SECURITY_HEADERS
+        }
+      });
+    }
+
+    if (url.pathname === "/api/alpha/snapshot" && request.method === "GET") {
+      const snapshot = await buildAlphaSnapshot({ apiBase, polyAlphaBase, env });
+      return json(snapshot, 200);
     }
 
     if (url.pathname === "/store" || url.pathname === "/store/") {
@@ -204,18 +223,28 @@ export default {
 
     if (url.pathname === "/llms.txt") {
       let endpoints = [];
+      let polyEndpoints = [];
       try {
-        const upstream = env.X402_API
-          ? await env.X402_API.fetch(`${apiBase}/.well-known/x402.json`, { headers: { Accept: "application/json" } })
-          : await fetch(`${apiBase}/.well-known/x402.json`, { headers: { Accept: "application/json" } });
-        if (upstream.ok) {
+        const [upstream, polyUp] = await Promise.all([
+          env.X402_API
+            ? env.X402_API.fetch(`${apiBase}/.well-known/x402.json`, { headers: { Accept: "application/json" } })
+            : fetch(`${apiBase}/.well-known/x402.json`, { headers: { Accept: "application/json" } }),
+          env.POLYALPHA_API
+            ? env.POLYALPHA_API.fetch(`${polyAlphaBase}/.well-known/x402.json`, { headers: { Accept: "application/json" } })
+            : fetch(`${polyAlphaBase}/.well-known/x402.json`, { headers: { Accept: "application/json" } }).catch(() => null)
+        ]);
+        if (upstream && upstream.ok) {
           const cat = await upstream.json();
           if (Array.isArray(cat.endpoints)) endpoints = cat.endpoints;
+        }
+        if (polyUp && polyUp.ok) {
+          const pcat = await polyUp.json();
+          if (Array.isArray(pcat.endpoints)) polyEndpoints = pcat.endpoints;
         }
       } catch {
         // Fallback to static catalog reference inside renderLlmsTxt
       }
-      return new Response(renderLlmsTxt({ webOrigin: url.origin, apiBase, basePayTo, solanaPayTo, endpoints }), {
+      return new Response(renderLlmsTxt({ webOrigin: url.origin, apiBase, polyAlphaBase, basePayTo, solanaPayTo, endpoints, polyEndpoints }), {
         status: 200,
         headers: { "Content-Type": "text/plain; charset=utf-8", "Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=300", ...SECURITY_HEADERS }
       });

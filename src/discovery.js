@@ -5,9 +5,10 @@ export function renderRobotsTxt({ webOrigin }) {
   return `User-agent: *\nAllow: /\nSitemap: ${webOrigin}/sitemap.xml\n`;
 }
 
-export function renderSitemapXml({ webOrigin, lastmod = "2026-12-24" }) {
+export function renderSitemapXml({ webOrigin, lastmod = "2026-12-25" }) {
   const urls = [
     { loc: `${webOrigin}/`, priority: "1.0", changefreq: "weekly" },
+    { loc: `${webOrigin}/alpha`, priority: "0.95", changefreq: "hourly" },
     { loc: `${webOrigin}/store`, priority: "0.9", changefreq: "weekly" },
     { loc: `${webOrigin}/llms.txt`, priority: "0.8", changefreq: "daily" },
     { loc: `${webOrigin}/.well-known/ai-plugin.json`, priority: "0.6", changefreq: "weekly" }
@@ -37,12 +38,26 @@ export function renderAiPluginJson({ webOrigin, apiBase }) {
   };
 }
 
-export function renderLlmsTxt({ webOrigin, apiBase, basePayTo, solanaPayTo, endpoints = [] }) {
+export function renderLlmsTxt({
+  webOrigin,
+  apiBase,
+  polyAlphaBase = "https://polyalpha-x402-api.dlagdhi.workers.dev",
+  basePayTo,
+  solanaPayTo,
+  endpoints = [],
+  polyEndpoints = []
+}) {
   const endpointLines = endpoints.length
     ? endpoints
         .map((ep) => `- \`${ep.method} ${ep.url}\` (${ep.price} USDC, ${ep.network || "eip155:8453"}) — ${ep.description}`)
         .join("\n")
     : `- Live catalog: ${apiBase}/.well-known/x402.json\n- OpenAPI 3.1: ${apiBase}/openapi.json`;
+
+  const polyLines = polyEndpoints.length
+    ? polyEndpoints
+        .map((ep) => `- \`${ep.method} ${ep.url}\` (${ep.price} USDC, dual-rail Base & Solana) — ${ep.description}`)
+        .join("\n")
+    : `- Live catalog: ${polyAlphaBase}/.well-known/x402.json\n- OpenAPI 3.1: ${polyAlphaBase}/openapi.json`;
 
   const storeLines = STORE_CATALOG.map(
     (k) => `- **${k.title}** — $${k.priceUsd} USDC (\`${k.priceAtomic}\` atomic Base or Solana USDC) | Preview: ${webOrigin}/api/store/preview?kit=${k.id}`
@@ -54,6 +69,7 @@ export function renderLlmsTxt({ webOrigin, apiBase, basePayTo, solanaPayTo, endp
 
 ## Free Web Tools
 - [ChainLens Web Inspector](${webOrigin}/): Interactive EVM calldata decoder (48+ selectors + 4byte lookup), PUSH-aware bytecode risk inspector (Base, Ethereum, Arbitrum, Optimism, Polygon, BSC with multi-RPC fallback), and live x402 HTTP 402 header prober.
+- [ChainLens Alpha Live Pulse](${webOrigin}/alpha): Free live snapshots of Polymarket high-volume markets, Hyperliquid perpetual funding carry APR, Base & Solana gas, and PolyAlpha x402 feeds.
 - [Free Calldata Decode API](${webOrigin}/api/free/decode): POST \`{"calldata":"0x...","lookup4byte":true}\`
 - [Free On-Chain Bytecode Inspector](${webOrigin}/api/free/bytecode): GET \`?chain=base&address=0x...\`
 
@@ -76,6 +92,13 @@ ${storeLines}
 - x402scan Listing: https://www.x402scan.com/server/chainlens-x402-api.dlagdhi.workers.dev
 - PayTo (Base USDC): \`${basePayTo}\`
 ${endpointLines}
+
+## Live PolyAlpha x402 v2 Paid API Endpoints (Polymarket, DeFi Yields & Crypto Carry)
+- API Base: ${polyAlphaBase}
+- Discovery Manifest: ${polyAlphaBase}/.well-known/x402.json
+- OpenAPI 3.1 Spec: ${polyAlphaBase}/openapi.json
+- x402scan Listing: https://www.x402scan.com/server/polyalpha-x402-api.dlagdhi.workers.dev
+${polyLines}
 
 ## Open Source & Support
 - Web & Store Source (MIT): https://github.com/FOBRYN/chainlens-x402-tools
